@@ -1,0 +1,90 @@
+{
+  "name": "deku-jarvis",
+  "productName": "DEKU JARVIS",
+  "version": "1.0.0",
+  "description": "DEKU JARVIS — assistant personnel IA pour Windows, pilotable depuis Android",
+  "author": "deku225",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "desktop/electron/main.js",
+  "scripts": {
+    "server": "node server/index.js",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "electron": "electron .",
+    "start": "npm run build:frontend && electron .",
+    "test": "node --test tests/*.test.js",
+    "dist": "npm run build:frontend && electron-builder --win nsis",
+    "dist:dir": "npm run build:frontend && electron-builder --win dir",
+    "postinstall": "npm --prefix frontend install"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "express": "5.1.0",
+    "node-forge": "1.4.4",
+    "qrcode": "1.5.4",
+    "socket.io": "4.8.3",
+    "sql.js": "1.13.0"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.0.12",
+    "socket.io-client": "4.8.3"
+  },
+  "overrides": {
+    "ws": "8.23.2"
+  },
+  "build": {
+    "appId": "com.deku.jarvis",
+    "productName": "DEKU JARVIS",
+    "copyright": "deku225",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/electron/**",
+      "desktop/windows/**",
+      "server/**",
+      "shared/**",
+      "frontend/dist/**",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asarUnpack": [
+      "node_modules/sql.js/dist/*.wasm",
+      "desktop/windows/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/electron/assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DEKU JARVIS",
+      "installerIcon": "desktop/electron/assets/icon.ico",
+      "uninstallDisplayName": "DEKU JARVIS",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Deku0019523f",
+        "repo": "deku-jarvis"
+      }
+    ]
+  }
+}

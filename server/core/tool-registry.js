@@ -25,6 +25,8 @@ export class ToolRegistry {
     });
   }
 
+  unregister(name) { return this.tools.delete(name); }
+
   get(name) { return this.tools.get(name); }
 
   isAvailable(tool, session) {

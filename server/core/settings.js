@@ -1,4 +1,6 @@
 // Paramètres persistants (SQLite) avec valeurs par défaut fusionnées section par section.
+import { DEFAULT_PERSONAL } from './personal.js';
+
 export const DEFAULT_SETTINGS = {
   user: { name: 'Deku', city: '' },
   assistant: {
@@ -39,9 +41,22 @@ export const DEFAULT_SETTINGS = {
     rate: 1,
     pitch: 1,
     autoSpeak: true,
-    sttEngine: 'browser', // 'browser' (Web Speech) ou 'groq' (Whisper)
+    sttEngine: 'groq', // 'groq' (Whisper, par défaut ; repli automatique sur le navigateur sans clé Groq) ou 'browser' (Web Speech)
     wakeWordEnabled: false,
     wakeWord: 'hey jarvis',
+  },
+  personal: { ...DEFAULT_PERSONAL }, // PERSONAL INSTRUCTIONS (voir core/personal.js)
+  vision: {
+    allowProviderUpload: false, // consentement : envoyer les captures à Google Gemini (mémorisé tant que la vision est active)
+    saveHistory: true, // texte des analyses (jamais les images)
+    maskSensitive: true,
+    sensitivePatterns: 'keepass, bitwarden, 1password, lastpass, dashlane, mot de passe, password, banque, bank, paypal, wave, orange money, mtn momo, iban',
+    confirmActions: 'sensitive', // 'sensitive' = seulement les actions à risque ; 'all' = chaque action
+    maxSteps: 10,
+    model: '', // vide = modèle Gemini choisi dans Paramètres → IA
+    maxWidth: 1280,
+    quality: 70,
+    watchIntervalSec: 30,
   },
   remote: { quality: 55, maxWidth: 1280, fps: 8, monitor: 0 },
   desktop: { autoStart: false, startHidden: true, notifications: true },

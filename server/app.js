@@ -29,6 +29,9 @@ import { setupSockets } from './sockets/index.js';
 import { resolveBindAddress, listLanAddresses } from './services/network.js';
 import { stopAgents } from './platform/agent.js';
 import { screenshotDir } from './tools/screenshot.js';
+import { VisionService } from './vision/service.js';
+import { VisionAgent } from './vision/agent.js';
+import { McpManager } from './mcp/manager.js';
 
 import * as systemTools from './tools/system.js';
 import * as appTools from './tools/applications.js';
@@ -39,6 +42,10 @@ import * as screenshotTools from './tools/screenshot.js';
 import * as remoteTools from './tools/remote-control.js';
 import * as memoryTools from './tools/memory-tools.js';
 import * as automationTools from './tools/automation.js';
+import * as personalTools from './tools/personal-tools.js';
+import * as visionTools from './tools/vision.js';
+import * as aiControlTools from './tools/ai-control.js';
+import * as mcpTools from './tools/mcp-tools.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -84,8 +91,12 @@ export async function createJarvisServer(opts = {}) {
   scripts.seed();
   const tasks = new TaskManager({ db, registry, audit, getBrain: () => jarvis });
 
-  const deps = { db, settings, paths, memory, scripts, tasks };
-  for (const mod of [systemTools, appTools, fileTools, terminalTools, browserTools, screenshotTools, remoteTools, memoryTools, automationTools]) {
+  const vision = new VisionService({ db, settings, audit, confirmations, ai });
+  const visionAgent = new VisionAgent({ service: vision, confirmations, audit });
+  const mcp = new McpManager({ db, secrets, registry, audit });
+
+  const deps = { db, settings, paths, memory, scripts, tasks, ai, vision, visionAgent, mcp };
+  for (const mod of [systemTools, appTools, fileTools, terminalTools, browserTools, screenshotTools, remoteTools, memoryTools, automationTools, personalTools, visionTools, aiControlTools, mcpTools]) {
     mod.register(registry, deps);
   }
 
@@ -108,7 +119,7 @@ export async function createJarvisServer(opts = {}) {
 
   const getServerInfo = () => state.info;
   const routerCtx = {
-    auth, pairing, registry, settings, ai, jarvis, memory, scripts, tasks, audit, confirmations, paths, certs, getServerInfo,
+    vision, visionAgent, mcp, auth, pairing, registry, settings, ai, jarvis, memory, scripts, tasks, audit, confirmations, paths, certs, getServerInfo,
     desktop: opts.desktop, version: pkg.version, defaultRoots,
     regenerateCert: () => { const ips = state.info.certIps || []; certs.ensureServerCert(ips, { force: true }); },
     restart: () => opts.desktop?.restart?.(),
@@ -215,6 +226,7 @@ export async function createJarvisServer(opts = {}) {
     }
     state.info = info;
     tasks.start();
+    mcp.startAll();
     log(`Console locale : ${info.localUrl}`);
     if (info.lanUrl) log(`Dashboard réseau : ${info.lanUrl}`);
     for (const e of info.errors) log(`⚠ ${e}`);
@@ -223,6 +235,8 @@ export async function createJarvisServer(opts = {}) {
 
   async function stop() {
     tasks.stop();
+    vision.stopActivity('arrêt du serveur');
+    await mcp.closeAll();
     stopAgents();
     confirmations.cancelAll('shutdown');
     state.io?.close();
@@ -232,7 +246,7 @@ export async function createJarvisServer(opts = {}) {
   }
 
   return {
-    start, stop, app, db, settings, auth, pairing, registry, ai, jarvis, memory, tasks, audit, confirmations, paths, secrets, certs,
+    start, stop, app, db, settings, vision, mcp, auth, pairing, registry, ai, jarvis, memory, tasks, audit, confirmations, paths, secrets, certs,
     get info() { return state.info; },
     get io() { return state.io; },
     adminToken: auth.adminToken,

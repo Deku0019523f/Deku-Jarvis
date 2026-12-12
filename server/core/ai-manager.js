@@ -170,6 +170,25 @@ export class AIManager {
     throw Object.assign(new Error(`Tous les fournisseurs ont échoué.\n${errors.join('\n')}`), { status: 502 });
   }
 
+  /** Appel direct à un fournisseur précis (ex. vision Gemini), sans basculement : renvoie le texte complet. */
+  async generateWith(id, { model, messages, json = false, temperature = 0.2, signal }) {
+    const provider = this.get(id);
+    if (!this.secrets.has(`ai.${id}`)) throw Object.assign(new Error(`${LABELS[id]} : clé API non configurée (Paramètres → IA)`), { status: 412 });
+    const m = model || this.settings.get('ai').providers[id].model;
+    if (!m) throw Object.assign(new Error(`${LABELS[id]} : aucun modèle choisi`), { status: 412 });
+    let text = '';
+    const t0 = Date.now();
+    try {
+      for await (const ev of provider.stream({ model: m, messages, temperature, signal, json })) if (ev.type === 'text') text += ev.text;
+      this.markOk(id, Date.now() - t0);
+    } catch (e) {
+      if (signal?.aborted || e.name === 'AbortError') throw Object.assign(new Error('Interrompu'), { name: 'AbortError' });
+      this.markError(id, e, m);
+      throw e;
+    }
+    return { text, model: m, provider: id };
+  }
+
   supportsVision(providerId, model) {
     return this.providers[providerId]?.supportsVision(model) ?? false;
   }

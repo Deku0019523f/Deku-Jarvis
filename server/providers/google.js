@@ -104,9 +104,9 @@ export class GoogleProvider {
     return { ok: true, latencyMs: Date.now() - t, models: models.length };
   }
 
-  async *stream({ model, messages, tools, temperature = 0.4, signal }) {
+  async *stream({ model, messages, tools, temperature = 0.4, signal, json = false }) {
     const { system, contents } = toGeminiContents(messages);
-    const body = { contents, generationConfig: { temperature } };
+    const body = { contents, generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) } };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
     if (tools?.length) {
       body.tools = [{ functionDeclarations: tools.map((t) => ({ name: t.function.name, description: t.function.description, parameters: toGeminiSchema(t.function.parameters) })) }];

@@ -3,7 +3,7 @@
   "defaultHttpPort": 3000,
   "defaultHttpsPort": 3443,
   "defaultBootstrapPort": 3080,
-  "permissions": ["chat", "system", "apps", "files", "terminal", "remote", "automation", "settings"],
+  "permissions": ["chat", "system", "apps", "files", "terminal", "remote", "automation", "settings", "mcp"],
   "riskLevels": ["read", "write", "sensitive"],
   "providers": ["groq", "google", "freemodel"],
   "memoryCategories": ["preference", "favorite_app", "habit", "note", "contact", "conversation"]

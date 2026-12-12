@@ -121,6 +121,34 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
 
+-- DEKU VISION : uniquement du texte (jamais d'image) ; MCP : serveurs configurés (secrets chiffrés à part)
+CREATE TABLE IF NOT EXISTS vision_analyses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  goal TEXT,
+  summary TEXT NOT NULL,
+  detail TEXT,
+  provider TEXT,
+  model TEXT,
+  width INTEGER,
+  height INTEGER,
+  origin TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_vision_ts ON vision_analyses(ts);
+
+CREATE TABLE IF NOT EXISTS mcp_servers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  transport TEXT NOT NULL,
+  command TEXT,
+  args TEXT NOT NULL DEFAULT '[]',
+  url TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  trust TEXT NOT NULL DEFAULT 'ask',
+  created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS provider_errors (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   provider TEXT NOT NULL,

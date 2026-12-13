@@ -39,6 +39,8 @@ function spawnPS(argv, { args, timeoutMs, cwd }) {
     const started = Date.now();
     const child = spawn(powershellExe(), argv, {
       windowsHide: true,
+      // stdin fermé : sinon powershell.exe attend indéfiniment l'entrée d'un tube resté ouvert (délai dépassé à chaque appel)
+      stdio: ['ignore', 'pipe', 'pipe'],
       cwd: cwd || os.homedir(),
       env: { ...process.env, JARVIS_ARGS: args ? JSON.stringify(args) : '' },
     });

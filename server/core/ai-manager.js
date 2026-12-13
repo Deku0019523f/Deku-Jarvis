@@ -189,6 +189,17 @@ export class AIManager {
     return { text, model: m, provider: id };
   }
 
+  /** Vérifie qu'un modèle répond réellement (la liste du fournisseur contient parfois des modèles indisponibles pour cette clé). */
+  async testModel(id, model) {
+    const t0 = Date.now();
+    try {
+      const r = await this.generateWith(id, { model, messages: [{ role: 'user', content: 'Réponds uniquement : OK' }], temperature: 0, signal: AbortSignal.timeout(25_000) });
+      return { ok: true, latencyMs: Date.now() - t0, reply: r.text.trim().slice(0, 40) };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e).slice(0, 300) };
+    }
+  }
+
   supportsVision(providerId, model) {
     return this.providers[providerId]?.supportsVision(model) ?? false;
   }

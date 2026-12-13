@@ -10,11 +10,13 @@ import { staticInfo, liveStats, networkInfo } from '../tools/system.js';
 import { listLanAddresses } from '../services/network.js';
 import { PROVIDER_IDS } from '../core/ai-manager.js';
 import { MEMORY_CATEGORIES } from '../core/memory.js';
+import { PERSONAL_FIELDS, sanitizePersonal } from '../core/personal.js';
+import { DEKU_CORE_SHA256, DEKU_CORE_PROMPT } from '../core/deku-core.js';
 
 const str = (max = 200, extra = {}) => ({ type: 'string', maxLength: max, ...extra });
 
 export function createRouter(ctx) {
-  const { auth, pairing, registry, settings, ai, jarvis, memory, scripts, tasks, audit, confirmations, paths, certs, getServerInfo, desktop, version } = ctx;
+  const { vision, visionAgent, mcp, auth, pairing, registry, settings, ai, jarvis, memory, scripts, tasks, audit, confirmations, paths, certs, getServerInfo, desktop, version } = ctx;
   const r = express.Router();
   const A = (perm) => auth.middleware(perm);
   const pcOnly = auth.requirePc();
@@ -234,6 +236,7 @@ export function createRouter(ctx) {
 
   // ---------------- Conversations ----------------
   r.get('/conversations', A('chat'), (_req, res) => res.json({ conversations: jarvis.listConversations() }));
+  r.get('/conversations/daily', A('chat'), (_req, res) => res.json({ conversation: jarvis.dailyConversation() }));
   r.get('/conversations/:id/messages', A('chat'), (req, res) => res.json({ messages: jarvis.getMessages(req.params.id) }));
   r.patch('/conversations/:id', A('chat'), body({ type: 'object', properties: { title: str(80), pinned: { type: 'boolean' } }, additionalProperties: false }), (req, res) => {
     if (req.valid.title) jarvis.renameConversation(req.params.id, req.valid.title);
@@ -267,6 +270,7 @@ export function createRouter(ctx) {
     res.json(ai.overview());
   });
   r.post('/ai/providers/:id/test', A('settings'), async (req, res) => res.json(await ai.test(pid(req))));
+  r.post('/ai/providers/:id/test-model', A('settings'), body({ type: 'object', properties: { model: str(120) }, required: ['model'], additionalProperties: false }), async (req, res) => res.json(await ai.testModel(pid(req), req.valid.model)));
   r.get('/ai/providers/:id/models', A('chat'), async (req, res) => res.json({ models: await ai.listModels(pid(req), { refresh: req.query.refresh === '1' }) }));
 
   // ---------------- Voix ----------------
@@ -277,17 +281,36 @@ export function createRouter(ctx) {
     res.json({ text });
   });
 
+  // ---------------- Prompts : DEKU CORE (lecture seule, empreinte) et PERSONAL (modifiable) ----------------
+  r.get('/personal', A('chat'), (_req, res) => res.json({
+    personal: settings.get('personal'),
+    fields: Object.fromEntries(Object.entries(PERSONAL_FIELDS).map(([k, f]) => [k, { label: f.label, max: f.max, enum: f.enum || null, multiline: Boolean(f.multiline) }])),
+    core: { locked: true, sha256: DEKU_CORE_SHA256, characters: DEKU_CORE_PROMPT.length },
+  }));
+  r.put('/personal', A('chat'), (req, res) => {
+    const patch = sanitizePersonal(req.body);
+    const next = settings.update('personal', patch);
+    audit.log({ action: 'personal.update', origin: 'user', deviceId: req.session.deviceId, details: { fields: Object.keys(patch) } });
+    res.json({ personal: next });
+  });
+
   // ---------------- Paramètres ----------------
-  const SECTIONS = Object.keys(DEFAULT_SETTINGS).filter((s) => s !== 'ai');
+  const SECTIONS = Object.keys(DEFAULT_SETTINGS).filter((s) => !['ai', 'personal'].includes(s));
   r.get('/settings', A(), (req, res) => {
     const all = settings.all();
     delete all.ai;
+    delete all.personal; // via /api/personal
     if (!req.session.permissions.includes('settings')) { delete all.security; delete all.network; }
     res.json({ settings: all, defaultRoots: ctx.defaultRoots(), desktop: desktop ? { autoStart: desktop.getAutoStart?.() ?? null, version } : null });
   });
   r.put('/settings/:section', A(), async (req, res) => {
     const section = req.params.section;
+    const patch0 = req.body || {};
     if (!SECTIONS.includes(section)) throw Object.assign(new Error('Section inconnue'), { status: 404 });
+    if (section === 'vision') {
+      if (!req.session.permissions.includes('remote')) throw Object.assign(new Error('Permission « remote » requise'), { status: 403 });
+      if (patch0.allowProviderUpload !== undefined) throw Object.assign(new Error('Le consentement s\'accorde via l\'activation de la vision'), { status: 400 });
+    }
     const needsSettings = ['security', 'network', 'desktop', 'remote'].includes(section);
     if (needsSettings && !req.session.permissions.includes('settings')) throw Object.assign(new Error('Permission « settings » requise'), { status: 403 });
     const patch = req.body || {};
@@ -335,6 +358,84 @@ export function createRouter(ctx) {
   r.get('/audit', A(), (req, res) => res.json({
     entries: audit.recent({ limit: Number(req.query.limit) || 50, before: req.query.before ? Number(req.query.before) : null, action: req.query.action || null }),
   }));
+
+  // ---------------- DEKU VISION ----------------
+  const vErr = (m, status = 400) => Object.assign(new Error(m), { status });
+  const frameOut = (f) => ({ image: f.base64, width: f.width, height: f.height, region: f.region, masked: f.masked, maskedTitles: f.maskedTitles, ts: f.ts, captureMs: f.captureMs });
+  r.get('/vision/status', A('remote'), (_req, res) => res.json({ ...vision.status(), settings: settings.get('vision') }));
+  r.post('/vision/enable', A('remote'), body({ type: 'object', properties: { allowProviderUpload: { type: 'boolean' }, confirmed: { type: 'boolean' } }, additionalProperties: false }), (req, res) => {
+    // Autorisation explicite obligatoire : l'interface affiche le consentement avant d'envoyer confirmed:true
+    if (req.valid.confirmed !== true) throw vErr('Autorisation explicite requise', 428);
+    res.json(vision.enable({ allowProviderUpload: req.valid.allowProviderUpload === true, deviceId: req.session.deviceId }));
+  });
+  r.post('/vision/disable', A('remote'), (req, res) => res.json(vision.disable({ deviceId: req.session.deviceId })));
+  r.post('/vision/stop', A('remote'), (req, res) => res.json(vision.emergencyStop({ deviceId: req.session.deviceId })));
+  r.get('/vision/monitors', A('remote'), async (_req, res) => res.json({ monitors: await vision.monitors() }));
+  r.get('/vision/windows', A('remote'), async (_req, res) => {
+    const wins = await vision.windows();
+    res.json({ windows: wins.filter((w) => !(settings.get('vision').maskSensitive && vision.isSensitiveTitle(w.title))) });
+  });
+  const targetSchema = { type: 'object', properties: { monitor: { type: 'integer', minimum: 0, maximum: 8 }, hwnd: { type: 'number' }, question: str(500), goal: str(500), minutes: { type: 'integer', minimum: 1, maximum: 120 }, intervalSec: { type: 'integer', minimum: 10, maximum: 600 } }, additionalProperties: false };
+  r.post('/vision/capture', A('remote'), body(targetSchema), async (req, res) => {
+    vision.requireEnabled();
+    res.json(frameOut(await vision.capture({ monitor: req.valid.monitor || 0, hwnd: req.valid.hwnd || null })));
+  });
+  r.post('/vision/analyze', A('remote'), body(targetSchema), async (req, res) => {
+    vision.requireEnabled();
+    const { signal, done } = vision.newAbort();
+    try {
+      const frame = await vision.capture({ monitor: req.valid.monitor || 0, hwnd: req.valid.hwnd || null });
+      const d = await vision.analyze(frame, { question: req.valid.question, signal });
+      const id = vision.record({ kind: 'analyze', goal: req.valid.question || null, summary: d.summary, detail: d, provider: d.provider, model: d.model, width: d.width, height: d.height, origin: 'user' });
+      res.json({ id, analysis: d, frame: frameOut(frame) });
+    } finally { done(); }
+  });
+  r.post('/vision/do', A('remote'), body({ ...targetSchema, required: ['goal'] }), (req, res) => {
+    vision.requireEnabled();
+    if (vision.status().busy) throw vErr('Une action visuelle est déjà en cours', 409);
+    visionAgent.run({ goal: req.valid.goal, monitor: req.valid.monitor || 0, hwnd: req.valid.hwnd || null, origin: 'user', deviceId: req.session.deviceId })
+      .then((result) => vision.emitEvent('done', result))
+      .catch((e) => vision.emitEvent('done', { ok: false, finished: false, reason: e.name === 'AbortError' ? 'Interrompu' : e.message, steps: [] }));
+    res.json({ ok: true, started: true });
+  });
+  r.post('/vision/watch', A('remote'), body(targetSchema), (req, res) => res.json(vision.startWatch({ ...req.valid, deviceId: req.session.deviceId })));
+  r.delete('/vision/watch', A('remote'), (_req, res) => { vision.stopWatch(); vision.emitEvent('state', vision.status()); res.json(vision.status()); });
+  r.get('/vision/history', A('remote'), (_req, res) => res.json({ history: vision.history(60) }));
+  r.delete('/vision/history', A('remote'), (req, res) => {
+    vision.clearHistory();
+    audit.log({ action: 'vision.history_clear', origin: 'user', deviceId: req.session.deviceId });
+    res.json({ ok: true });
+  });
+
+  // ---------------- MCP (gestion depuis le PC ; appels d'outils via le registre) ----------------
+  const mcpSchema = {
+    type: 'object',
+    properties: {
+      name: str(31), transport: { type: 'string', enum: ['stdio', 'http'] }, command: str(300), args: { type: 'array', maxItems: 30, items: str(500) }, url: str(500),
+      env: { type: 'object', additionalProperties: str(2000, { allowControl: true }) }, headers: { type: 'object', additionalProperties: str(2000) },
+      enabled: { type: 'boolean' }, trust: { type: 'string', enum: ['ask', 'readonly', 'all'] }, confirmed: { type: 'boolean' },
+    },
+    additionalProperties: false,
+  };
+  r.get('/mcp', A('mcp'), (_req, res) => res.json({ servers: mcp.list() }));
+  r.post('/mcp', A('mcp'), pcOnly, body({ ...mcpSchema, required: ['name', 'transport'] }), async (req, res) => {
+    // Un serveur MCP lance un programme sur le PC : confirmation explicite, réservée à la console du PC
+    if (req.valid.confirmed !== true) throw vErr('Confirmation requise', 428);
+    const { confirmed: _c, ...cfg } = req.valid;
+    const s = mcp.add(cfg, { deviceId: req.session.deviceId });
+    res.json(cfg.enabled === false ? s : await mcp.connect(s.id));
+  });
+  r.put('/mcp/:id', A('mcp'), pcOnly, body(mcpSchema), (req, res) => {
+    const { confirmed, ...patch } = req.valid;
+    if (patch.trust === 'all' && confirmed !== true) throw vErr('Confirmation requise pour autoriser tous les appels sans demande', 428);
+    res.json(mcp.update(Number(req.params.id), patch, { deviceId: req.session.deviceId }));
+  });
+  r.delete('/mcp/:id', A('mcp'), pcOnly, async (req, res) => { await mcp.remove(Number(req.params.id), { deviceId: req.session.deviceId }); res.json({ ok: true }); });
+  r.post('/mcp/:id/connect', A('mcp'), async (req, res) => res.json(await mcp.connect(Number(req.params.id))));
+  r.post('/mcp/:id/disconnect', A('mcp'), async (req, res) => { await mcp.disconnect(Number(req.params.id)); res.json({ ok: true }); });
+
+  // ---------------- Historique du jour (voix + texte) ----------------
+  r.get('/history/today', A('chat'), (_req, res) => res.json({ messages: jarvis.today(), date: new Date().toISOString() }));
 
   r.use((_req, res) => res.status(404).json({ error: 'Route inconnue' }));
   return r;

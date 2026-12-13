@@ -1,0 +1,119 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/chakra-petch/500.css';
+@import '@fontsource/chakra-petch/600.css';
+@import '@fontsource/orbitron/700.css';
+
+@theme {
+  --color-void: #02040a;
+  --color-abyss: #050a14;
+  --color-panel: #08111f;
+  --color-panel-2: #0b1729;
+  --color-line: #13243b;
+  --color-line-2: #1b3456;
+  --color-volt: #1d6bff;
+  --color-volt-2: #3d85ff;
+  --color-cyan: #00e5ff;
+  --color-ink: #dcecff;
+  --color-mute: #7b93b0;
+  --color-dim: #4a6280;
+  --color-ok: #2ee6a6;
+  --color-warn: #ffb547;
+  --color-danger: #ff4d6d;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Chakra Petch', 'Inter Variable', sans-serif;
+  --font-logo: 'Orbitron', 'Chakra Petch', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-void);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* Fond : grille discrète + halo bleu, statique (pas d'animation coûteuse) */
+.app-bg {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(29, 107, 255, 0.13), transparent 60%),
+    radial-gradient(800px 500px at -10% 110%, rgba(0, 229, 255, 0.06), transparent 60%),
+    linear-gradient(rgba(29, 107, 255, 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(29, 107, 255, 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--color-void);
+}
+
+/* Composants dans la couche « components » : les utilitaires Tailwind (pl-9, w-60…) peuvent les surcharger */
+@layer components {
+.panel {
+  background: linear-gradient(180deg, rgba(11, 23, 41, 0.92), rgba(8, 17, 31, 0.92));
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+}
+
+.panel-glow {
+  box-shadow: 0 0 0 1px rgba(29, 107, 255, 0.18), 0 10px 40px -20px rgba(29, 107, 255, 0.55);
+}
+
+.label {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-mute);
+}
+
+.input {
+  width: 100%;
+  background: #040912;
+  border: 1px solid var(--color-line-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--color-ink);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input:focus {
+  border-color: var(--color-volt);
+  box-shadow: 0 0 0 3px rgba(29, 107, 255, 0.18);
+}
+.input::placeholder { color: var(--color-dim); }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, #7b93b0 50%), linear-gradient(135deg, #7b93b0 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
+}
+
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #1b3456; border-radius: 6px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+.glow-text { text-shadow: 0 0 18px rgba(0, 229, 255, 0.45); }
+
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Markdown léger des réponses */
+.prose-jarvis p { margin: 0 0 0.6em; }
+.prose-jarvis p:last-child { margin-bottom: 0; }
+.prose-jarvis code { font-family: var(--font-mono); font-size: 0.86em; background: #0a1a30; padding: 1px 5px; border-radius: 5px; color: #8fdcff; }
+.prose-jarvis pre { font-family: var(--font-mono); font-size: 12.5px; background: #030810; border: 1px solid var(--color-line); padding: 10px 12px; border-radius: 10px; overflow-x: auto; margin: 0.5em 0; }
+.prose-jarvis pre code { background: none; padding: 0; color: #cfe9ff; }
+.prose-jarvis ul, .prose-jarvis ol { margin: 0.3em 0 0.6em 1.2em; }
+.prose-jarvis ul { list-style: disc; }
+.prose-jarvis ol { list-style: decimal; }
+.prose-jarvis strong { color: #fff; }
+.prose-jarvis a { color: var(--color-cyan); text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

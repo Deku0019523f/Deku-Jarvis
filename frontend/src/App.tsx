@@ -12,6 +12,7 @@ import { Home } from './pages/Home';
 
 const Assistant = lazy(() => import('./pages/Assistant'));
 const Remote = lazy(() => import('./pages/Remote'));
+const Vision = lazy(() => import('./pages/Vision'));
 const Apps = lazy(() => import('./pages/Apps'));
 const Files = lazy(() => import('./pages/Files'));
 const Automation = lazy(() => import('./pages/Automation'));
@@ -47,11 +48,15 @@ async function bootstrap(): Promise<Device | null> {
 export function App() {
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
 
-  const start = useCallback(() => {
+  const start: () => void = useCallback(() => {
     setPhase({ state: 'loading' });
     bootstrap()
       .then((device) => setPhase(device ? { state: 'ready', device } : { state: 'pair' }))
-      .catch((e) => setPhase({ state: 'pair', error: e.message }));
+      .catch((e) => {
+        // Coupure réseau / PC injoignable : l'appareil reste appairé, on réessaie au lieu de demander un nouvel appairage
+        if (!e.status && getStoredDevice()) { setTimeout(start, 3000); return; }
+        setPhase({ state: 'pair', error: e.message });
+      });
   }, []);
 
   useEffect(() => {
@@ -88,6 +93,7 @@ export function App() {
               <Route index element={<Home />} />
               <Route path="assistant" element={<Assistant />} />
               <Route path="remote" element={<Remote />} />
+              <Route path="vision" element={<Vision />} />
               <Route path="apps" element={<Apps />} />
               <Route path="files" element={<Files />} />
               <Route path="automation" element={<Automation />} />

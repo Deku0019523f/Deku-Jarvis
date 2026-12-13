@@ -5,7 +5,7 @@ import { ScreenStream, handleInput } from '../tools/remote-control.js';
 import { getAgents } from '../platform/agent.js';
 
 export function setupSockets(io, ctx) {
-  const { auth, jarvis, confirmations, pairing, audit, tasks, settings } = ctx;
+  const { auth, jarvis, confirmations, pairing, audit, tasks, settings, vision } = ctx;
 
   io.use((socket, next) => {
     try {
@@ -39,6 +39,12 @@ export function setupSockets(io, ctx) {
     io.to('pc').emit(`pairing:${evt}`, data);
     if (evt === 'request') ctx.desktop?.notify?.('Demande d\'appairage', `${data.deviceName} — code ${data.verification}`, { pairing: data.id, show: true });
   });
+  vision.on('event', (name, data) => {
+    if (name === 'frame') {
+      const f = data.frame;
+      io.to('vision').emit('vision:frame', { image: f.buffer, width: f.width, height: f.height, region: f.region, masked: f.masked, ts: f.ts });
+    } else toPerm('remote', `vision:${name}`, data);
+  });
   audit.onEntry((entry) => toPerm(null, 'activity', entry));
   tasks.on((evt, data) => toPerm('automation', `automation:${evt}`, data));
   auth.onRevoke((deviceId) => {
@@ -55,6 +61,8 @@ export function setupSockets(io, ctx) {
     const can = (perm) => session.permissions.includes(perm);
     const deny = (cb, msg = 'Permission refusée') => typeof cb === 'function' && cb({ ok: false, error: msg });
     const emit = (evt, data) => io.to('clients').emit(evt, data); // la conversation est visible sur tous les appareils
+    socket.on('vision:subscribe', () => { if (can('remote')) socket.join('vision'); });
+    socket.on('vision:unsubscribe', () => socket.leave('vision'));
     socket.emit('hello', { device: { id: session.deviceId, name: session.deviceName, kind: session.kind, permissions: session.permissions }, pendingConfirmations: confirmations.list(), assistant: settings.get('assistant').name });
 
     // ---- Conversation ----
@@ -64,7 +72,10 @@ export function setupSockets(io, ctx) {
       const images = Array.isArray(payload?.images) ? payload.images.slice(0, 4).filter((i) => /^image\/(png|jpe?g|webp|gif)$/.test(i?.mime) && typeof i.base64 === 'string' && i.base64.length < 8_000_000) : [];
       if (!text.trim() && !images.length) return deny(cb, 'Message vide');
       cb?.({ ok: true });
-      await jarvis.handle({ conversationId: payload?.conversationId, text, images, session, emit });
+      const voice = payload?.voice === true;
+      // Les commandes vocales sont regroupées dans le « Journal vocal » du jour
+      const conversationId = voice && payload?.daily !== false ? jarvis.dailyConversation(emit).id : payload?.conversationId;
+      await jarvis.handle({ conversationId, text, images, session, emit, voice });
     });
     socket.on('chat:stop', ({ conversationId } = {}, cb) => {
       confirmations.list().forEach((c) => { if (c.origin === 'ai') confirmations.resolve(c.id, false, session.deviceId, 'cancelled'); });
@@ -90,8 +101,13 @@ export function setupSockets(io, ctx) {
 
     // ---- Écran distant ----
     let stream = null;
+    const stopStream = () => { stream?.stop(); stream = null; socket.emit('screen:stopped'); };
+    vision.stopHooks.add(stopStream);
+    socket.on('disconnect', () => vision.stopHooks.delete(stopStream));
     socket.on('screen:start', (opts = {}, cb) => {
       if (!can('remote')) return deny(cb);
+      if (opts.vision === true && !vision.authorized) return deny(cb, 'Activez d\'abord la vision (autorisation explicite)');
+      if (opts.vision === true) { vision.mode = 'stream'; vision.emitEvent('state', vision.status()); }
       const def = settings.get('remote');
       const o = {
         quality: clamp(opts.quality ?? def.quality, 20, 90), maxWidth: clamp(opts.maxWidth ?? def.maxWidth, 480, 2560),
@@ -113,7 +129,7 @@ export function setupSockets(io, ctx) {
       try { cb?.({ ok: true, monitors: await getAgents().capture.send('screens', {}, 10_000) }); } catch (e) { cb?.({ ok: false, error: e.message }); }
     });
     socket.on('screen:ack', () => stream?.ack());
-    socket.on('screen:stop', () => { stream?.stop(); stream = null; });
+    socket.on('screen:stop', () => { stream?.stop(); stream = null; if (vision.mode === 'stream') { vision.mode = 'off'; vision.emitEvent('state', vision.status()); } });
 
     // ---- Souris / clavier ----
     let inputCount = 0;

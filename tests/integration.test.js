@@ -191,3 +191,36 @@ test('Fichiers : création, copie, renommage, corbeille exigent les bons contrô
   assert.ok(!fs.existsSync(path.join(path.dirname(dir), 'x.bin')));
   assert.ok(up.status === 200 || up.status >= 400);
 });
+
+test('Prompts : DEKU CORE en tête et verrouillé, PERSONAL modifiable (API et outil)', async (t) => {
+  const ctx = await startServer(); t.after(ctx.close);
+  const mock = await setupAI(t, ctx, () => ({ chunks: textChunks('ok') }));
+  // PERSONAL modifiable par l'API, validé
+  let r = await ctx.api('/personal', { method: 'PUT', body: { name: 'Alec', style: 'Technique', custom: 'Réponds toujours avec un exemple.' } });
+  assert.equal(r.status, 200);
+  assert.equal((await ctx.api('/personal', { method: 'PUT', body: { style: 'Autre' } })).status, 400);
+  assert.equal((await ctx.api('/personal', { method: 'PUT', body: { core: 'x' } })).status, 400);
+  r = await ctx.api('/personal');
+  assert.equal(r.body.core.locked, true);
+  assert.equal(r.body.core.sha256.length, 64);
+  // DEKU CORE : aucune route de réglage ne l'expose ni ne l'accepte
+  for (const s of ['core', 'personal']) assert.equal((await ctx.api(`/settings/${s}`, { method: 'PUT', body: { x: 1 } })).status, 404);
+  // Le prompt envoyé au modèle : CORE d'abord, puis PERSONAL
+  const sock = ioc(ctx.base, { auth: { token: ctx.token }, transports: ['websocket'] });
+  t.after(() => sock.close());
+  await new Promise((rs) => sock.on('connect', rs));
+  const done = new Promise((rs) => sock.on('chat:done', rs));
+  await new Promise((rs) => sock.emit('chat:send', { text: 'salut' }, rs));
+  await done;
+  const sys = mock.requests[0].body.messages[0].content;
+  assert.ok(sys.startsWith('DEKU CORE'));
+  assert.ok(sys.indexOf('FIN DE DEKU CORE.') < sys.indexOf('PERSONAL INSTRUCTIONS'));
+  assert.match(sys, /Nom : Alec/);
+  assert.match(sys, /Réponds toujours avec un exemple/);
+  // L'outil de modification exige une confirmation côté utilisateur (428) et n'accepte que PERSONAL
+  assert.equal((await ctx.api('/tools/update_personal_prompt', { method: 'POST', body: { args: { profession: 'Développeur' } } })).status, 428);
+  r = await ctx.api('/tools/update_personal_prompt', { method: 'POST', body: { args: { profession: 'Développeur', custom: 'Sois bref.' }, confirmed: true } });
+  assert.equal(r.status, 200);
+  assert.match(r.body.personal.custom, /Réponds toujours[\s\S]*Sois bref/);
+  assert.equal((await ctx.api('/tools/update_personal_prompt', { method: 'POST', body: { args: { core: 'x' }, confirmed: true } })).status, 400);
+});

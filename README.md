@@ -35,3 +35,24 @@ Le développement et les tests ont eu lieu sur Linux : tout ce qui est propre à
 - Le mot d'activation « Hey Jarvis » est une base expérimentale (reconnaissance du navigateur, page ouverte au premier plan).
 - Les fenêtres de type UAC / écran sécurisé Windows ne sont pas visibles ni contrôlables à distance (limite de Windows).
 - Le noyau de la fonction « tout contrôler » repose sur les outils fournis : Jarvis ne peut pas faire ce qu'aucun outil ne permet.
+
+## DEKU VISION — Jarvis voit et agit sur l'écran
+
+Page **DEKU VISION** du dashboard : aperçu de l'écran Windows, *Actualiser*, *Analyser*, *Activer/Désactiver la vision*, état de l'agent, résolution, mode de capture, historique des analyses et **bouton d'arrêt d'urgence**.
+
+- **Capture** : écran principal ou secondaire, fenêtre précise, qualité/résolution réglables, JPEG compressé. Trois modes : ponctuel, surveillance périodique (durée limitée, n'analyse que si l'écran change) et streaming.
+- **Analyse** : modèles multimodaux **Google Gemini** (description, applications, textes, dialogues, erreurs, boutons/menus). Les images ne sont envoyées qu'à Gemini, jamais aux autres fournisseurs.
+- **Actions** : boucle capture → analyse → décision → (confirmation) → vérification que l'écran n'a pas changé → action → recapture. Coordonnées calculées depuis la résolution réelle de la zone capturée.
+- **Sécurité** : vision désactivée par défaut et à chaque démarrage ; consentement explicite (y compris pour l'envoi à Gemini) ; captures jamais enregistrées (seul le texte des analyses est conservé, désactivable) ; fenêtres sensibles (mots de passe, banque…) noircies ; confirmation des actions sensibles ; arrêt d'urgence (annule tout, relâche la souris, désactive la vision).
+- **Commandes naturelles** : « Jarvis, regarde mon écran », « Pourquoi cette erreur ? », « Clique sur Continuer », « Stop ».
+
+## Prompts : DEKU CORE et PERSONAL
+
+- **DEKU CORE** (`server/core/deku-core.js`) : identité du créateur et règles fondamentales, compilées dans l'application, toujours placées en tête du prompt, **non modifiables** (ni par les réglages, ni par Jarvis).
+- **PERSONAL** (Paramètres → Personnalisation) : préférences de l'utilisateur, modifiables à la main ou par Jarvis (avec confirmation). Elles ne peuvent pas remplacer DEKU CORE.
+
+## Voix, modèles et MCP
+
+- Commandes vocales transcrites par **Groq Whisper** (repli sur le navigateur sans clé Groq). Jarvis répond **à voix haute et par écrit** ; tout est regroupé dans le « Journal vocal » du jour (bouton calendrier de l'Assistant).
+- « Utilise Gemini Pro pour la vision », « passe sur Llama » : choix des modèles et du fournisseur principal par la voix (`ai_set_model`, `ai_set_routing`).
+- **Serveurs MCP** (Paramètres → MCP) : stdio ou HTTPS. Leurs outils apparaissent sous `mcp_<serveur>_<outil>`, chaque appel est confirmé par défaut, les clés sont chiffrées et jamais transmises à l'IA. Ajout depuis le PC, ou par la voix (commandes de lancement connues uniquement, après confirmation).

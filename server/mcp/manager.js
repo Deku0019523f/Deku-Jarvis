@@ -155,6 +155,11 @@ export class McpManager {
         await client.connect(this.makeTransport(r), { timeout: CONNECT_TIMEOUT });
       } catch (e) {
         if (r.transport !== 'http') throw e;
+        // Accès refusé : inutile d'essayer SSE, et le message doit dire quoi faire
+        const status = Number(e.code);
+        if (status === 401 || status === 403 || /unauthori[sz]ed|forbidden/i.test(String(e.message))) {
+          throw new Error(`Accès refusé (${status === 403 || /forbidden/i.test(String(e.message)) ? 403 : 401}) : ce serveur exige une clé. Ajoutez un en-tête, par ex. Authorization=Bearer <clé> (ou apikey=<clé>), via « Modifier les clés ».`);
+        }
         // serveurs plus anciens : transport SSE
         client = new Client({ name: 'deku-jarvis', version: '1.0.0' }, { capabilities: {} });
         await client.connect(new SSEClientTransport(new URL(r.url), { requestInit: { headers: this.getSecret(id).headers || {} } }), { timeout: CONNECT_TIMEOUT });

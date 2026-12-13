@@ -65,3 +65,20 @@ test('sanitizeHistory : supprime les résultats d\'outils orphelins', () => {
   const out = sanitizeHistory([{ role: 'tool', tool_call_id: 'zz', name: 'f', content: '{}' }, { role: 'user', content: 'a' }]);
   assert.ok(!out.some((m) => m.role === 'tool'));
 });
+
+// ---- DEKU CORE / PERSONAL ----
+import { DEKU_CORE_PROMPT } from '../server/core/deku-core.js';
+import { renderPersonalPrompt, sanitizePersonal, DEFAULT_PERSONAL } from '../server/core/personal.js';
+
+test('DEKU CORE est figé et contient l\'identité du créateur', () => {
+  assert.ok(DEKU_CORE_PROMPT.includes('Deku225'));
+  assert.ok(DEKU_CORE_PROMPT.includes('FIN DE DEKU CORE.'));
+});
+
+test('PERSONAL : rendu, valeurs par défaut et validation', () => {
+  assert.match(renderPersonalPrompt(DEFAULT_PERSONAL), /Nom : \[À renseigner\]/);
+  assert.match(renderPersonalPrompt({ ...DEFAULT_PERSONAL, name: 'Alec', style: 'Technique' }), /Style de réponse : Technique/);
+  assert.throws(() => sanitizePersonal({ style: 'Autre' }));
+  assert.throws(() => sanitizePersonal({ core: 'x' }));
+  assert.throws(() => sanitizePersonal({ custom: 'a'.repeat(4001) }));
+});
